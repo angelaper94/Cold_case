@@ -552,7 +552,32 @@
       background: linear-gradient(90deg, rgba(255,225,156,0.14), rgba(255,209,102,0.98), rgba(255,225,156,0.14));
       box-shadow: 0 0 8px rgba(255,209,102,0.45), inset 0 0 5px rgba(255,255,255,0.35);
     }
+.band {
+  overflow: visible;
+}
 
+.band-label {
+  position: absolute;
+  left: calc(100% + 5px);
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 0.56rem;
+  font-weight: 700;
+  color: rgba(231,247,255,0.88);
+  background: rgba(5, 12, 17, 0.55);
+  border: 1px solid rgba(133,194,219,0.16);
+  border-radius: 999px;
+  padding: 1px 5px;
+  white-space: nowrap;
+  pointer-events: none;
+  text-shadow: 0 0 5px rgba(0,0,0,0.9);
+  box-shadow: 0 0 8px rgba(0,0,0,0.18);
+}
+
+.band.marker .band-label {
+  color: rgba(255,225,156,0.95);
+  border-color: rgba(255,209,102,0.22);
+}
     .bench-bottom {
       display: grid;
       grid-template-columns: 1fr 190px;
@@ -882,12 +907,18 @@
 
         if (sampleId) {
           const sample = getSample(sampleId);
-          sample.fragments.forEach((fragment) => {
-            const band = document.createElement('div');
-            band.className = `band ${sample.marker ? 'marker' : ''}`;
-            band.style.setProperty('--band-y', `${fragmentToY(fragment, state.progress)}px`);
-            lane.appendChild(band);
-          });
+         sample.fragments.forEach((fragment) => {
+  const band = document.createElement('div');
+  band.className = `band ${sample.marker ? 'marker' : ''}`;
+  band.style.setProperty('--band-y', `${fragmentToY(fragment, state.progress)}px`);
+
+  const label = document.createElement('span');
+  label.className = 'band-label';
+  label.textContent = `${fragment} bp`;
+
+  band.appendChild(label);
+  lane.appendChild(band);
+});
         }
 
         lanes.appendChild(lane);
