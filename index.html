@@ -1,0 +1,1041 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulazione Elettroforesi su Gel</title>
+  <style>
+    :root {
+      --bg-1: #071018;
+      --bg-2: #0c1a24;
+      --panel: rgba(14, 27, 37, 0.92);
+      --line: rgba(133, 194, 219, 0.18);
+      --text: #eaf8ff;
+      --muted: #99b6c4;
+      --accent: #57d8ff;
+      --accent-2: #8effdb;
+      --marker: #ffd166;
+      --radius: 22px;
+      --shadow: 0 18px 48px rgba(0,0,0,0.34);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(87,216,255,0.12), transparent 28%),
+        radial-gradient(circle at 85% 12%, rgba(142,255,219,0.08), transparent 24%),
+        linear-gradient(180deg, var(--bg-1), var(--bg-2) 45%, #09131a 100%);
+      overflow: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.18;
+      background-image:
+        linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    .app {
+      width: 100vw;
+      height: 100vh;
+      padding: 10px 14px;
+      overflow: hidden;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: 250px 1fr;
+      gap: 14px;
+      height: calc(100vh - 20px);
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+
+    .samples-panel {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .panel-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+
+    .panel-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .mini-display {
+      min-width: 66px;
+      text-align: center;
+      border-radius: 12px;
+      padding: 7px 8px;
+      background: rgba(7, 15, 21, 0.7);
+      border: 1px solid rgba(133,194,219,0.12);
+      color: var(--muted);
+      font-size: 0.72rem;
+      line-height: 1.25;
+    }
+
+    .sample-rack {
+      display: grid;
+      gap: 8px;
+      overflow: auto;
+      min-height: 0;
+      padding-right: 2px;
+    }
+
+    .sample-rack::-webkit-scrollbar { width: 8px; }
+    .sample-rack::-webkit-scrollbar-thumb {
+      background: rgba(133,194,219,0.22);
+      border-radius: 999px;
+    }
+
+    .tube {
+      position: relative;
+      border-radius: 18px;
+      padding: 10px 10px 10px 66px;
+      min-height: 64px;
+      background: linear-gradient(180deg, rgba(18,36,48,0.98), rgba(10,20,27,0.98));
+      border: 1px solid rgba(133,194,219,0.16);
+      cursor: grab;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease;
+      user-select: none;
+      overflow: hidden;
+    }
+
+    .tube:hover {
+      transform: translateY(-1px);
+      border-color: rgba(87,216,255,0.45);
+      box-shadow: 0 10px 22px rgba(0,0,0,0.22);
+    }
+
+    .tube.dragging { opacity: 0.45; }
+    .tube.used { opacity: 0.5; }
+
+    .tube-visual {
+      position: absolute;
+      left: 14px;
+      top: 9px;
+      width: 34px;
+      height: 50px;
+      border-radius: 12px 12px 16px 16px;
+      background: linear-gradient(180deg, rgba(230,247,255,0.95), rgba(117,177,201,0.34));
+      border: 1px solid rgba(255,255,255,0.28);
+      box-shadow: inset 0 0 12px rgba(255,255,255,0.1);
+    }
+
+    .tube-visual::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      left: 5px;
+      right: 5px;
+      height: 8px;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #dbf2fb, #9bb8c7);
+    }
+
+    .tube-visual::after {
+      content: "";
+      position: absolute;
+      left: 4px;
+      right: 4px;
+      bottom: 5px;
+      height: 22px;
+      border-radius: 8px 8px 10px 10px;
+      background: var(--liquid, linear-gradient(180deg, rgba(87,216,255,0.55), rgba(87,216,255,0.18)));
+      box-shadow: inset 0 0 8px rgba(255,255,255,0.14);
+    }
+
+    .tube-name {
+      font-weight: 700;
+      font-size: 0.86rem;
+      margin-bottom: 2px;
+    }
+
+    .tube-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--muted);
+      font-size: 0.68rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .tube-tag .swatch {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .workspace {
+      padding: 10px;
+      background: linear-gradient(180deg, rgba(16,31,42,0.96), rgba(8,17,23,0.98));
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    .workspace-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 8px;
+      flex-shrink: 0;
+    }
+
+    .workspace-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+    }
+
+    .controls {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(133,194,219,0.2);
+      color: var(--text);
+      background: linear-gradient(180deg, rgba(23,43,56,0.96), rgba(12,22,29,0.96));
+      border-radius: 12px;
+      padding: 9px 13px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+    }
+
+    button:hover:not(:disabled) {
+      transform: translateY(-1px);
+      border-color: rgba(87,216,255,0.45);
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: linear-gradient(180deg, rgba(87,216,255,0.24), rgba(18,82,105,0.2));
+      border-color: rgba(87,216,255,0.42);
+    }
+
+    .lab {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      padding: 8px 12px 10px;
+      border-radius: 24px;
+      background:
+        linear-gradient(180deg, rgba(44,72,89,0.32), rgba(15,30,39,0.16)),
+        linear-gradient(180deg, rgba(8,16,22,1), rgba(11,22,30,1));
+      border: 1px solid rgba(133,194,219,0.12);
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+      gap: 6px;
+      overflow: hidden;
+    }
+
+    .power-unit {
+      width: 100%;
+      max-width: 250px;
+      margin: 0 auto;
+      border-radius: 18px;
+      padding: 10px;
+      background: linear-gradient(180deg, rgba(14,26,34,0.98), rgba(7,15,20,0.98));
+      border: 1px solid rgba(133,194,219,0.14);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.04);
+    }
+
+    .power-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .screen {
+      flex: 1;
+      min-height: 38px;
+      border-radius: 12px;
+      padding: 8px 10px;
+      background: linear-gradient(180deg, rgba(182,255,227,0.16), rgba(88,146,120,0.12));
+      border: 1px solid rgba(142,255,219,0.18);
+      display: grid;
+      align-content: center;
+    }
+
+    .screen .readout-main {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #dbfff1;
+      letter-spacing: 0.08em;
+    }
+
+    .screen .readout-sub {
+      color: rgba(219,255,241,0.7);
+      font-size: 0.62rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+
+    .status-light {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.16);
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+
+    .status-light.on {
+      background: radial-gradient(circle at 35% 35%, #b4ffca, #30d96b 70%, #1d7d40);
+      box-shadow: 0 0 12px rgba(88,255,138,0.5);
+    }
+
+    .cables {
+      display: flex;
+      justify-content: center;
+      gap: 0;
+      margin-bottom: -4px;
+      pointer-events: none;
+      position: relative;
+      height: 26px;
+    }
+
+    .cable {
+      position: absolute;
+      left: 50%;
+      width: 4px;
+      height: 24px;
+      border-radius: 999px;
+      opacity: 0.92;
+      box-shadow: 0 0 8px currentColor;
+      transform: translateX(-50%);
+    }
+
+    .cable.red { color: #ff6f83; background: linear-gradient(180deg, #ff9eab, #ff5570); top: 0; }
+    .cable.black { color: #99b6c4; background: linear-gradient(180deg, #d7e6ed, #51616e); top: 0; opacity: 0; }
+
+    .tank-wrap {
+      position: relative;
+      width: min(900px, 100%);
+      margin: 0 auto;
+      min-height: 0;
+      overflow: visible;
+      height: 100%;
+      padding-left: 96px;
+    }
+
+    .electrode {
+      position: absolute;
+      left: 30px;
+      width: 34px;
+      height: 18px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 0.75rem;
+      letter-spacing: 0.08em;
+      border: 1px solid rgba(255,255,255,0.14);
+      z-index: 2;
+    }
+
+    .electrode.left {
+      top: 2px;
+      background: linear-gradient(180deg, rgba(255,111,131,0.22), rgba(83,22,31,0.22));
+      color: #ffc1ca;
+    }
+
+    .electrode.right {
+      bottom: 2px;
+      background: linear-gradient(180deg, rgba(190,220,235,0.16), rgba(56,73,82,0.18));
+      color: #dce8ef;
+    }
+
+    .tank {
+      position: relative;
+      height: 100%;
+      min-height: 0;
+      border-radius: 28px;
+      padding: 26px 16px 26px;
+      background:
+        linear-gradient(180deg, rgba(210,240,255,0.06), transparent 18%),
+        linear-gradient(180deg, rgba(44,76,97,0.92), rgba(11,28,38,0.96));
+      border: 1px solid rgba(133,194,219,0.16);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.05), inset 0 -30px 60px rgba(0,0,0,0.2);
+      overflow: hidden;
+    }
+
+    .buffer-line {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      top: 52px;
+      height: 2px;
+      background: linear-gradient(90deg, rgba(130,220,255,0.2), rgba(130,220,255,0.75), rgba(130,220,255,0.2));
+      opacity: 0.8;
+    }
+
+    .lane-labels {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      padding: 0 14px;
+      color: var(--muted);
+      font-size: 0.68rem;
+      text-align: center;
+      margin-top: 8px;
+      margin-bottom: 6px;
+    }
+
+    .gel-top {
+      height: 30px;
+      border-radius: 14px 14px 8px 8px;
+      background: linear-gradient(180deg, rgba(16,43,57,0.98), rgba(10,22,29,0.98));
+      border: 1px solid rgba(133,194,219,0.18);
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      align-items: end;
+      padding: 0 14px 6px;
+      margin-bottom: 6px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .well {
+      height: 11px;
+      border-radius: 0 0 8px 8px;
+      background: linear-gradient(180deg, rgba(5,10,14,1), rgba(19,35,45,1));
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.45);
+      border: 1px solid transparent;
+      transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .well.drop-hover {
+      transform: translateY(1px);
+      border-color: rgba(142,255,219,0.85);
+      box-shadow: 0 0 0 2px rgba(142,255,219,0.12), inset 0 2px 6px rgba(0,0,0,0.45);
+    }
+
+    .gel-body {
+      position: relative;
+      height: calc(100% - 50px);
+      min-height: 252px;
+      border-radius: 18px;
+      overflow: visible;
+      background:
+        linear-gradient(180deg, rgba(130,220,255,0.05), rgba(7,17,22,0.08)),
+        linear-gradient(180deg, rgba(34,73,96,0.96), rgba(14,36,49,0.98));
+      border: 1px solid rgba(133,194,219,0.12);
+    }
+
+    .gel-body::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: repeating-linear-gradient(180deg, rgba(255,255,255,0.015) 0px, rgba(255,255,255,0.015) 1px, transparent 1px, transparent 34px);
+      pointer-events: none;
+    }
+
+    .scale {
+      position: absolute;
+      left: -88px;
+      top: 0;
+      bottom: 0;
+      width: 78px;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .scale-mark {
+      position: absolute;
+      right: 0;
+      left: auto;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 6px;
+      color: rgba(231,247,255,0.92);
+      font-size: 0.62rem;
+      white-space: nowrap;
+      transform: translateY(-50%);
+    }
+
+    .scale-mark::before {
+      content: "";
+      width: 12px;
+      height: 1px;
+      background: rgba(255,255,255,0.22);
+      display: block;
+      order: 2;
+      margin-left: 8px;
+    }
+
+    .lanes {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 8px;
+      padding: 0 14px;
+    }
+
+    .lane {
+      position: relative;
+      background: linear-gradient(180deg, rgba(133,194,219,0.05), rgba(133,194,219,0.02));
+      border-left: 1px solid rgba(255,255,255,0.03);
+      border-right: 1px solid rgba(255,255,255,0.03);
+    }
+
+    .lane.loaded {
+      background: linear-gradient(180deg, rgba(133,194,219,0.08), rgba(133,194,219,0.03));
+    }
+
+    .lane-chip {
+      display: none;
+    }
+
+    .band {
+      position: absolute;
+      left: 14%;
+      width: 72%;
+      height: 9px;
+      border-radius: 999px;
+      top: 0;
+      background: linear-gradient(90deg, rgba(108,238,255,0.14), rgba(164,255,246,0.98), rgba(108,238,255,0.14));
+      box-shadow: 0 0 8px rgba(119,237,255,0.45), 0 0 18px rgba(124,247,218,0.14), inset 0 0 6px rgba(255,255,255,0.4);
+      transform: translateY(var(--band-y, 0px));
+      transition: transform 0.18s linear;
+    }
+
+    .band.marker {
+      height: 7px;
+      background: linear-gradient(90deg, rgba(255,225,156,0.14), rgba(255,209,102,0.98), rgba(255,225,156,0.14));
+      box-shadow: 0 0 8px rgba(255,209,102,0.45), inset 0 0 5px rgba(255,255,255,0.35);
+    }
+
+    .bench-bottom {
+      display: grid;
+      grid-template-columns: 1fr 190px;
+      gap: 8px;
+      margin-top: 2px;
+      flex-shrink: 0;
+    }
+
+    .progress-card, .rack-card {
+      border-radius: 16px;
+      padding: 10px;
+      background: linear-gradient(180deg, rgba(11,22,30,0.92), rgba(6,13,18,0.96));
+      border: 1px solid rgba(133,194,219,0.12);
+    }
+
+    .progress-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      color: var(--muted);
+      font-size: 0.66rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .progress-shell {
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(133,194,219,0.12);
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, rgba(87,216,255,0.85), rgba(142,255,219,0.92));
+      transition: width 0.18s linear;
+    }
+
+    .rack-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .rack-slot {
+      min-height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(19,36,47,0.82), rgba(10,19,26,0.92));
+      border: 1px solid rgba(133,194,219,0.12);
+      display: grid;
+      place-items: center;
+      color: rgba(231,247,255,0.6);
+      font-size: 0.62rem;
+      text-align: center;
+      padding: 6px;
+    }
+
+    .rack-slot.filled {
+      color: var(--text);
+      border-color: rgba(87,216,255,0.3);
+      background: linear-gradient(180deg, rgba(21,43,57,0.95), rgba(11,21,28,0.98));
+    }
+
+    @media (max-width: 1100px) {
+      html, body { overflow: auto; }
+      .app { height: auto; overflow: visible; }
+      .shell { grid-template-columns: 1fr; height: auto; }
+      .workspace { min-height: 640px; }
+      .lab { min-height: 540px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="shell">
+      <aside class="panel samples-panel">
+        <div class="panel-head">
+          <div class="panel-title">Campioni</div>
+          <div class="mini-display" id="tubeCounter">0 / 6<br>corsie</div>
+        </div>
+        <div class="sample-rack" id="sampleRack"></div>
+      </aside>
+
+      <main class="workspace">
+        <div class="workspace-top">
+          <div class="workspace-title">Camera elettroforetica</div>
+          <div class="controls">
+            <button id="runBtn" class="btn-primary">Avvia corsa</button>
+            <button id="resetBtn">Reset</button>
+          </div>
+        </div>
+
+        <div class="lab">
+          <div class="power-unit">
+            <div class="power-top">
+              <div class="screen">
+                <div class="readout-main" id="readoutMain">STANDBY</div>
+                <div class="readout-sub" id="readoutSub">Power supply</div>
+              </div>
+              <div class="status-light" id="statusLight"></div>
+            </div>
+          </div>
+
+          <div class="cables">
+            <div class="cable red"></div>
+            <div class="cable black"></div>
+          </div>
+
+          <div class="tank-wrap">
+            <div class="electrode left">+</div>
+            <div class="electrode right">−</div>
+            <div class="tank">
+              <div class="buffer-line"></div>
+              <div class="lane-labels" id="laneLabels"></div>
+              <div class="gel-top" id="gelTop"></div>
+              <div class="gel-body" id="gelBody">
+                <div class="scale" id="scale"></div>
+                <div class="lanes" id="lanes"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="bench-bottom">
+            <div class="progress-card">
+              <div class="progress-head">
+                <span>Run progress</span>
+                <span id="progressText">0%</span>
+              </div>
+              <div class="progress-shell">
+                <div class="progress-bar" id="progressBar"></div>
+              </div>
+            </div>
+            <div class="rack-card">
+              <div class="progress-head">
+                <span>Rack</span>
+                <span id="rackState">Idle</span>
+              </div>
+              <div class="rack-grid" id="rackGrid"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const samples = [
+      {
+        id: 'marker',
+        name: 'Marker',
+        type: 'Riferimento',
+        color: '#ffd166',
+        liquid: 'linear-gradient(180deg, rgba(255,209,102,0.7), rgba(255,209,102,0.2))',
+        fragments: [100, 180, 260, 380, 520, 700],
+        marker: true,
+      },
+      {
+        id: 'trace',
+        name: 'Traccia',
+        type: 'Campione',
+        color: '#8effdb',
+        liquid: 'linear-gradient(180deg, rgba(142,255,219,0.68), rgba(142,255,219,0.2))',
+        fragments: [160, 300, 540],
+      },
+      {
+        id: 'a',
+        name: 'Campione A',
+        type: 'Campione',
+        color: '#57d8ff',
+        liquid: 'linear-gradient(180deg, rgba(87,216,255,0.66), rgba(87,216,255,0.18))',
+        fragments: [140, 300, 580],
+      },
+      {
+        id: 'b',
+        name: 'Campione B',
+        type: 'Campione',
+        color: '#7eb9ff',
+        liquid: 'linear-gradient(180deg, rgba(126,185,255,0.66), rgba(126,185,255,0.18))',
+        fragments: [220, 360, 620],
+      },
+      {
+        id: 'c',
+        name: 'Campione C',
+        type: 'Campione',
+        color: '#c6a8ff',
+        liquid: 'linear-gradient(180deg, rgba(198,168,255,0.66), rgba(198,168,255,0.18))',
+        fragments: [160, 300, 540],
+      },
+      {
+        id: 'd',
+        name: 'Campione D',
+        type: 'Campione',
+        color: '#ff98b3',
+        liquid: 'linear-gradient(180deg, rgba(255,152,179,0.66), rgba(255,152,179,0.18))',
+        fragments: [160, 260, 540],
+      }
+    ];
+
+    const state = {
+      loadedLanes: [null, null, null, null, null, null],
+      running: false,
+      progress: 0,
+      animationFrame: null,
+    };
+
+    const sampleRack = document.getElementById('sampleRack');
+    const gelTop = document.getElementById('gelTop');
+    const laneLabels = document.getElementById('laneLabels');
+    const lanes = document.getElementById('lanes');
+    const scale = document.getElementById('scale');
+    const runBtn = document.getElementById('runBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const progressBar = document.getElementById('progressBar');
+    const progressText = document.getElementById('progressText');
+    const readoutMain = document.getElementById('readoutMain');
+    const readoutSub = document.getElementById('readoutSub');
+    const statusLight = document.getElementById('statusLight');
+    const tubeCounter = document.getElementById('tubeCounter');
+    const rackGrid = document.getElementById('rackGrid');
+    const rackState = document.getElementById('rackState');
+
+    const BAND_POSITIONS = {
+      700: 12,
+      620: 28,
+      580: 44,
+      540: 62,
+      520: 80,
+      380: 102,
+      360: 120,
+      300: 144,
+      260: 168,
+      220: 188,
+      180: 206,
+      160: 220,
+      140: 232,
+      100: 244,
+    };
+
+    function getSample(id) {
+      return samples.find((sample) => sample.id === id);
+    }
+
+    function fragmentToY(size, progress = 1) {
+      const finalY = BAND_POSITIONS[size] ?? 122;
+      const startY = 12;
+      return startY + (finalY - startY) * progress;
+    }
+
+    function renderSamples() {
+      sampleRack.innerHTML = '';
+      samples.forEach((sample) => {
+        const used = state.loadedLanes.includes(sample.id);
+        const tube = document.createElement('div');
+        tube.className = `tube ${used ? 'used' : ''}`;
+        tube.setAttribute('draggable', !state.running && !used ? 'true' : 'false');
+        tube.dataset.sampleId = sample.id;
+        tube.style.setProperty('--liquid', sample.liquid);
+        tube.innerHTML = `
+          <div class="tube-visual"></div>
+          <div class="tube-name">${sample.name}</div>
+          <div class="tube-tag" style="color:${sample.color}">
+            <span class="swatch"></span>${sample.type}
+          </div>
+        `;
+
+        if (!state.running && !used) {
+          tube.addEventListener('dragstart', handleDragStart);
+          tube.addEventListener('dragend', handleDragEnd);
+        }
+
+        sampleRack.appendChild(tube);
+      });
+    }
+
+    function renderWells() {
+      gelTop.innerHTML = '';
+      laneLabels.innerHTML = '';
+
+      for (let i = 0; i < 6; i += 1) {
+        const sampleId = state.loadedLanes[i];
+        const label = document.createElement('div');
+        label.textContent = sampleId ? getSample(sampleId).name : `Corsia ${i + 1}`;
+        laneLabels.appendChild(label);
+
+        const well = document.createElement('div');
+        well.className = 'well';
+        well.dataset.laneIndex = String(i);
+
+        if (!state.running && !sampleId) {
+          well.addEventListener('dragover', handleDragOver);
+          well.addEventListener('dragleave', handleDragLeave);
+          well.addEventListener('drop', handleDrop);
+        }
+
+        gelTop.appendChild(well);
+      }
+    }
+
+    function renderScale() {
+      scale.innerHTML = '';
+      const markerSample = getSample('marker');
+      markerSample.fragments.forEach((size) => {
+        const mark = document.createElement('div');
+        mark.className = 'scale-mark';
+        const markerBandHeight = 7;
+        mark.style.top = `${fragmentToY(size, 1) + markerBandHeight / 2}px`;
+        mark.innerHTML = `<span>${size} bp</span>`;
+        scale.appendChild(mark);
+      });
+    }
+
+    function renderLanes() {
+      lanes.innerHTML = '';
+      state.loadedLanes.forEach((sampleId, index) => {
+        const lane = document.createElement('div');
+        lane.className = `lane ${sampleId ? 'loaded' : ''}`;
+
+        const chip = document.createElement('div');
+        chip.className = 'lane-chip';
+        chip.textContent = sampleId ? getSample(sampleId).name : `Corsia ${index + 1}`;
+        lane.appendChild(chip);
+
+        if (sampleId) {
+          const sample = getSample(sampleId);
+          sample.fragments.forEach((fragment) => {
+            const band = document.createElement('div');
+            band.className = `band ${sample.marker ? 'marker' : ''}`;
+            band.style.setProperty('--band-y', `${fragmentToY(fragment, state.progress)}px`);
+            lane.appendChild(band);
+          });
+        }
+
+        lanes.appendChild(lane);
+      });
+    }
+
+    function renderRack() {
+      rackGrid.innerHTML = '';
+      state.loadedLanes.forEach((sampleId, index) => {
+        const slot = document.createElement('div');
+        slot.className = `rack-slot ${sampleId ? 'filled' : ''}`;
+        slot.textContent = sampleId ? getSample(sampleId).name : `Slot ${index + 1}`;
+        rackGrid.appendChild(slot);
+      });
+    }
+
+    function updateStatus() {
+      const count = state.loadedLanes.filter(Boolean).length;
+      tubeCounter.innerHTML = `${count} / 6<br>corsie`;
+      progressBar.style.width = `${state.progress * 100}%`;
+      progressText.textContent = `${Math.round(state.progress * 100)}%`;
+      runBtn.disabled = state.running || count === 0;
+      rackState.textContent = state.running ? 'Running' : (count ? 'Loaded' : 'Idle');
+
+      if (state.running) {
+        readoutMain.textContent = `${Math.round(state.progress * 100)}%`;
+        readoutSub.textContent = 'Run in progress';
+        statusLight.classList.add('on');
+      } else if (state.progress === 1) {
+        readoutMain.textContent = 'DONE';
+        readoutSub.textContent = 'Separation complete';
+        statusLight.classList.add('on');
+      } else {
+        readoutMain.textContent = 'STANDBY';
+        readoutSub.textContent = 'Power supply';
+        statusLight.classList.remove('on');
+      }
+    }
+
+    function renderAll() {
+      renderSamples();
+      renderWells();
+      renderScale();
+      renderLanes();
+      renderRack();
+      updateStatus();
+    }
+
+    function handleDragStart(event) {
+      if (state.running) {
+        event.preventDefault();
+        return;
+      }
+      const sampleId = event.currentTarget.dataset.sampleId;
+      event.dataTransfer.setData('text/plain', sampleId);
+      event.dataTransfer.effectAllowed = 'copy';
+      event.currentTarget.classList.add('dragging');
+    }
+
+    function handleDragEnd(event) {
+      event.currentTarget.classList.remove('dragging');
+      document.querySelectorAll('.well').forEach((well) => well.classList.remove('drop-hover'));
+    }
+
+    function handleDragOver(event) {
+      event.preventDefault();
+      if (state.running) return;
+      event.dataTransfer.dropEffect = 'copy';
+      event.currentTarget.classList.add('drop-hover');
+    }
+
+    function handleDragLeave(event) {
+      event.currentTarget.classList.remove('drop-hover');
+    }
+
+    function handleDrop(event) {
+      event.preventDefault();
+      event.currentTarget.classList.remove('drop-hover');
+      if (state.running) return;
+
+      const sampleId = event.dataTransfer.getData('text/plain');
+      if (!sampleId) return;
+      if (state.loadedLanes.includes(sampleId)) return;
+
+      const laneIndex = Number(event.currentTarget.dataset.laneIndex);
+      if (state.loadedLanes[laneIndex]) return;
+
+      state.loadedLanes[laneIndex] = sampleId;
+      state.progress = 0;
+      renderAll();
+    }
+
+    function runSimulation() {
+      if (state.running) return;
+      const count = state.loadedLanes.filter(Boolean).length;
+      if (!count) return;
+
+      state.running = true;
+      state.progress = 0;
+      renderAll();
+
+      const duration = 6500;
+      const start = performance.now();
+
+      function animate(now) {
+        const elapsed = now - start;
+        state.progress = Math.min(elapsed / duration, 1);
+        renderLanes();
+        updateStatus();
+
+        if (state.progress < 1) {
+          state.animationFrame = requestAnimationFrame(animate);
+        } else {
+          state.running = false;
+          updateStatus();
+          renderSamples();
+          renderWells();
+        }
+      }
+
+      state.animationFrame = requestAnimationFrame(animate);
+    }
+
+    function resetLab() {
+      if (state.animationFrame) cancelAnimationFrame(state.animationFrame);
+      state.loadedLanes = [null, null, null, null, null, null];
+      state.running = false;
+      state.progress = 0;
+      renderAll();
+    }
+
+    function runSelfTests() {
+      console.assert(typeof renderScale === 'function', 'renderScale should be defined');
+      console.assert(fragmentToY(700, 1) < fragmentToY(100, 1), '700 bp should remain above 100 bp');
+      console.assert(getSample('c').fragments.join(',') === getSample('trace').fragments.join(','), 'Campione C should match Traccia');
+
+      const markerSample = getSample('marker');
+      markerSample.fragments.forEach((size) => {
+        const expectedCenter = fragmentToY(size, 1) + 3.5;
+        console.assert(Number.isFinite(expectedCenter), `Scale center should be finite for ${size} bp`);
+      });
+    }
+
+    runBtn.addEventListener('click', runSimulation);
+    resetBtn.addEventListener('click', resetLab);
+
+    runSelfTests();
+    renderAll();
+  </script>
+</body>
+</html>
